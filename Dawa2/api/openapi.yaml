@@ -1,0 +1,316 @@
+openapi: 3.0.3
+info:
+  title: DIMS Core API
+  version: 0.1.0
+  description: Donation Inventory Management System - Core REST API (MVP)
+servers:
+  - url: https://api.example.com
+    description: Production
+  - url: http://localhost:8080
+    description: Local
+tags:
+  - name: auth
+  - name: donors
+  - name: recipients
+  - name: prescriptions
+  - name: requests
+  - name: donations
+  - name: inventory
+  - name: matches
+  - name: logistics
+  - name: notifications
+  - name: admin
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        roles:
+          type: array
+          items: { type: string }
+    Donation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        pickup: { type: string, enum: [MINOR, MAJOR, HOME] }
+        status: { type: string, enum: [PENDING, SCHEDULED, PICKED_UP, VERIFIED, STORED, DISPATCHED, DELIVERED, CANCELLED] }
+        createdAt: { type: string, format: date-time }
+    DonationItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        donationId: { type: string, format: uuid }
+        medicineName: { type: string }
+        dosage: { type: string }
+        quantity: { type: integer }
+        expiryDate: { type: string, format: date }
+    Prescription:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fileUrl: { type: string }
+        extractedData: { type: object, additionalProperties: true }
+        verified: { type: boolean }
+        autoFilled: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    Request:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [PENDING, VERIFIED, MATCHED, DISPATCHED, DELIVERED, REJECTED, CANCELLED] }
+        createdAt: { type: string, format: date-time }
+    Match:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        inventoryItemId: { type: string, format: uuid }
+        matchedQuantity: { type: integer }
+        matchConfidence: { type: number, format: float }
+        status: { type: string, enum: [PENDING, VERIFIED, DISPATCHED, DELIVERED, REJECTED, CANCELLED] }
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Login with email/password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: JWT issued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken: { type: string }
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { description: Invalid credentials }
+
+  /donations:
+    post:
+      tags: [donations]
+      summary: Create a donation (donor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pickup: { type: string, enum: [MINOR, MAJOR, HOME] }
+                pickupAddress: { type: string }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      medicineName: { type: string }
+                      dosage: { type: string }
+                      quantity: { type: integer }
+                      expiryDate: { type: string, format: date }
+      responses:
+        '201':
+          description: Created donation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Donation' }
+    get:
+      tags: [donations]
+      summary: List donations for current user (donor) or filtered (admin/employee)
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string }
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Donation' }
+
+  /donations/{donationId}:
+    get:
+      tags: [donations]
+      summary: Get donation
+      parameters:
+        - in: path
+          name: donationId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Donation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Donation' }
+
+  /prescriptions:
+    post:
+      tags: [prescriptions]
+      summary: Create prescription and request OCR
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fileUrl: { type: string }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Prescription' }
+    get:
+      tags: [prescriptions]
+      summary: List prescriptions for recipient or admin
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Prescription' }
+
+  /requests:
+    post:
+      tags: [requests
+      ]
+      summary: Create a request (auto-filled possible)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prescriptionId: { type: string, format: uuid }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      medicineName: { type: string }
+                      dosage: { type: string }
+                      quantity: { type: integer }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Request' }
+    get:
+      tags: [requests]
+      summary: List requests
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string }
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Request' }
+
+  /matches/suggest:
+    post:
+      tags: [matches]
+      summary: Ask AI service for matches given a prescription/request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Candidate matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Match' }
+
+  /matches/{matchId}/verify:
+    post:
+      tags: [matches]
+      summary: Verify/approve a match (employee/pharmacist)
+      parameters:
+        - in: path
+          name: matchId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approve: { type: boolean }
+      responses:
+        '200': { description: Updated match }
+
+  /logistics/pickups:
+    post:
+      tags: [logistics]
+      summary: Create or assign pickup job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                donationId: { type: string, format: uuid }
+                volunteerId: { type: string, format: uuid }
+                scheduledAt: { type: string, format: date-time }
+      responses:
+        '201': { description: Created job }
+
+  /logistics/deliveries:
+    post:
+      tags: [logistics]
+      summary: Create delivery job for a verified match
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestId: { type: string, format: uuid }
+                matchId: { type: string, format: uuid }
+                volunteerId: { type: string, format: uuid }
+      responses:
+        '201': { description: Created job }
+
+
